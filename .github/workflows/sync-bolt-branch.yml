@@ -1,0 +1,45 @@
+name: Sync main branch into next14 branch
+
+on:
+    push:
+        branches:
+            - main
+
+env:
+    TARGET_BRANCH: next14
+
+jobs:
+    sync:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout target branch
+              uses: actions/checkout@v6
+              with:
+                  ref: ${{ env.TARGET_BRANCH }}
+                  fetch-depth: 0
+
+            - name: Configure Git
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "github-actions[bot]@users.noreply.github.com"
+
+            - name: Merge main into branch
+              run: |
+                  git fetch origin main
+                  git merge origin/main --no-edit
+
+            - name: Push changes
+              run: |
+                  git push origin ${{ env.TARGET_BRANCH }}
+
+            - name: Notify on failure
+              if: failure()
+              uses: slackapi/slack-github-action@v2
+              with:
+                  webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+                  webhook-type: incoming-webhook
+                  payload: |
+                      {
+                        "text": "⚠️ Merge conflict: `main` → `${{ env.TARGET_BRANCH }}` (*${{ github.repository }}*)"
+                      }

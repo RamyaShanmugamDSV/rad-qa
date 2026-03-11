@@ -1,0 +1,58 @@
+name: Playwright (Netlify Deploy Preview)
+
+on:
+    pull_request:
+        types: [opened, synchronize, reopened]
+
+jobs:
+    playwright:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Wait for Netlify Deploy Preview
+              id: netlify
+              run: |
+                  echo "Waiting for Netlify deploy preview..."
+
+                  for i in {1..30}; do
+                    DEPLOY=$(curl -s \
+                      -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+                      "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys?per_page=1")
+
+                    STATE=$(echo "$DEPLOY" | jq -r '.[0].state')
+                    CONTEXT=$(echo "$DEPLOY" | jq -r '.[0].context')
+                    URL=$(echo "$DEPLOY" | jq -r '.[0].deploy_ssl_url')
+
+                    echo "State=$STATE Context=$CONTEXT"
+
+                    if [[ "$STATE" == "ready" && "$CONTEXT" == "deploy-preview" ]]; then
+                      echo "url=$URL" >> $GITHUB_OUTPUT
+                      echo "Deploy ready at $URL"
+                      exit 0
+                    fi
+
+                    sleep 10
+                  done
+
+                  echo "Timed out waiting for Netlify deploy"
+                  exit 1
+              env:
+                  NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+                  NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Install Playwright browsers
+              run: npx playwright install --with-deps
+
+            - name: Run Playwright tests
+              env:
+                  RAD_URL: ${{ steps.netlify.outputs.url }}
+                  BYPASS_AUTH: true
+              run: |
+                  echo "Running tests against $RAD_URL"
+                  npx playwright test

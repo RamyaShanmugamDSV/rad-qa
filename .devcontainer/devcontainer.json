@@ -1,0 +1,5 @@
+{
+    "name": "RAD Template Dev Container",
+    "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+    "postCreateCommand": "npm install && npm run build && cp .env.example .env.local"
+}
